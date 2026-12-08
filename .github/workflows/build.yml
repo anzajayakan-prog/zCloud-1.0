@@ -1,0 +1,142 @@
+
+name: Build zCloud APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build zCloud
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      ZCLOUD_CHANGE_PACKAGE: 'false'
+
+    steps:
+      # 1. Ambil repository
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Periksa struktur file
+      - name: Periksa file repository
+        run: |
+          echo "Memeriksa struktur repository..."
+          pwd
+          ls -la
+
+          test -f scripts/brand.py || {
+            echo "ERROR: scripts/brand.py tidak ditemukan!"
+            exit 1
+          }
+
+          test -f scripts/zcloud.init.gradle || {
+            echo "ERROR: zcloud.init.gradle tidak ditemukan!"
+            exit 1
+          }
+
+          test -f branding/ic_mdpi.png || {
+            echo "ERROR: Branding icon tidak ditemukan!"
+            exit 1
+          }
+
+          echo "Semua file utama ditemukan."
+
+      # 3. Setup Java
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # 4. Setup Android SDK
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      # 5. Install Android components
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --licenses || true
+
+          sdkmanager \
+            "platforms;android-34" \
+            "platforms;android-35" \
+            "build-tools;34.0.0" \
+            "ndk;29.0.13846066"
+
+      # 6. Download engine BlackBox
+      - name: Ambil engine BlackBox
+        run: |
+          git clone --depth 1 \
+            https://github.com/ALEX5402/NewBlackbox.git upstream
+
+          test -f upstream/gradlew || {
+            echo "ERROR: gradlew tidak ditemukan!"
+            exit 1
+          }
+
+      # 7. Terapkan branding zCloud
+      - name: Terapkan branding zCloud
+        run: |
+          echo "Memulai branding zCloud..."
+
+          python3 scripts/brand.py \
+            upstream \
+            branding \
+            zCloud
+
+          echo "Branding selesai."
+
+      # 8. Build APK
+      - name: Build APK
+        working-directory: upstream
+        run: |
+          chmod +x gradlew
+
+          ./gradlew assembleDebug \
+            -I ../scripts/zcloud.init.gradle \
+            --no-daemon \
+            --stacktrace
+
+      # 9. Kumpulkan APK
+      - name: Kumpulkan APK
+        run: |
+          mkdir -p out
+
+          find upstream \
+            -type f \
+            -path '*/build/outputs/apk/debug/*.apk' \
+            -exec cp {} out/ \;
+
+          if [ -z "$(ls -A out)" ]; then
+            echo "ERROR: APK tidak berhasil dibuat!"
+            exit 1
+          fi
+
+          echo "APK berhasil ditemukan:"
+          ls -lh out/
+
+      # 10. Upload APK
+      - name: Upload zCloud APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: zCloud-1.0beta
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      # 11. Selesai
+      - name: Build selesai
+        run: |
+          echo "================================"
+          echo "       zCloud BUILD SUCCESS"
+          echo "================================"
+          ls -lh out/
