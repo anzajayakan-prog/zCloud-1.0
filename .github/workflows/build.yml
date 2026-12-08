@@ -21,33 +21,36 @@ jobs:
       ZCLOUD_CHANGE_PACKAGE: 'false'
 
     steps:
-      # 1. Ambil repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Periksa struktur file
+      # 1. Ekstrak file ZIP
+      - name: Ekstrak zCloud ZIP
+        run: |
+          if [ ! -f zCloud.zip ]; then
+            echo "ERROR: zCloud.zip tidak ditemukan!"
+            exit 1
+          fi
+
+          unzip -o zCloud.zip \
+            'scripts/*' \
+            'branding/*' \
+            -d .
+
+          echo "ZIP berhasil diekstrak."
+
+      # 2. Periksa struktur repository
       - name: Periksa file repository
         run: |
-          echo "Memeriksa struktur repository..."
-          pwd
           ls -la
+          ls -la scripts
+          ls -la branding
 
-          test -f scripts/brand.py || {
-            echo "ERROR: scripts/brand.py tidak ditemukan!"
-            exit 1
-          }
+          test -f scripts/brand.py
+          test -f scripts/zcloud.init.gradle
+          test -f branding/ic_mdpi.png
 
-          test -f scripts/zcloud.init.gradle || {
-            echo "ERROR: zcloud.init.gradle tidak ditemukan!"
-            exit 1
-          }
-
-          test -f branding/ic_mdpi.png || {
-            echo "ERROR: Branding icon tidak ditemukan!"
-            exit 1
-          }
-
-          echo "Semua file utama ditemukan."
+          echo "Semua file tersedia."
 
       # 3. Setup Java
       - name: Setup Java 17
@@ -61,7 +64,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      # 5. Install Android components
+      # 5. Install SDK components
       - name: Install Android SDK components
         run: |
           yes | sdkmanager --licenses || true
@@ -72,28 +75,21 @@ jobs:
             "build-tools;34.0.0" \
             "ndk;29.0.13846066"
 
-      # 6. Download engine BlackBox
+      # 6. Download BlackBox
       - name: Ambil engine BlackBox
         run: |
           git clone --depth 1 \
             https://github.com/ALEX5402/NewBlackbox.git upstream
 
-          test -f upstream/gradlew || {
-            echo "ERROR: gradlew tidak ditemukan!"
-            exit 1
-          }
+          test -f upstream/gradlew
 
-      # 7. Terapkan branding zCloud
+      # 7. Branding
       - name: Terapkan branding zCloud
         run: |
-          echo "Memulai branding zCloud..."
-
           python3 scripts/brand.py \
             upstream \
             branding \
             zCloud
-
-          echo "Branding selesai."
 
       # 8. Build APK
       - name: Build APK
@@ -106,7 +102,7 @@ jobs:
             --no-daemon \
             --stacktrace
 
-      # 9. Kumpulkan APK
+      # 9. Collect APK
       - name: Kumpulkan APK
         run: |
           mkdir -p out
@@ -117,11 +113,10 @@ jobs:
             -exec cp {} out/ \;
 
           if [ -z "$(ls -A out)" ]; then
-            echo "ERROR: APK tidak berhasil dibuat!"
+            echo "ERROR: APK tidak ditemukan!"
             exit 1
           fi
 
-          echo "APK berhasil ditemukan:"
           ls -lh out/
 
       # 10. Upload APK
@@ -133,10 +128,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # 11. Selesai
+      # 11. Finish
       - name: Build selesai
         run: |
-          echo "================================"
-          echo "       zCloud BUILD SUCCESS"
-          echo "================================"
+          echo "zCloud BUILD SUCCESS"
           ls -lh out/
