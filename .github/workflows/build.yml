@@ -21,40 +21,33 @@ jobs:
       ZCLOUD_CHANGE_PACKAGE: 'false'
 
     steps:
-      # 1. Checkout repository
+      # 1. Checkout
       - name: Checkout repository
         uses: actions/checkout@v4
 
       # 2. Extract ZIP
       - name: Ekstrak zCloud ZIP
         run: |
-          if [ ! -f zCloud.zip ]; then
+          test -f zCloud.zip || {
             echo "ERROR: zCloud.zip tidak ditemukan!"
             exit 1
-          fi
+          }
 
           unzip -o zCloud.zip \
             'scripts/*' \
             'branding/*' \
             -d .
 
-          echo "ZIP berhasil diekstrak."
-
-      # 3. Check repository
-      - name: Periksa struktur repository
+      # 3. Check files
+      - name: Periksa file repository
         run: |
           test -f scripts/brand.py
           test -f scripts/zcloud.init.gradle
-
           test -f branding/ic_mdpi.png
-          test -f branding/ic_hdpi.png
-          test -f branding/ic_xhdpi.png
-          test -f branding/ic_xxhdpi.png
-          test -f branding/ic_xxxhdpi.png
 
           echo "Semua file tersedia."
 
-      # 4. Set version 1.0
+      # 4. Set version
       - name: Atur versi zCloud 1.0
         run: |
           python3 - <<'PY'
@@ -68,54 +61,48 @@ jobs:
               "cfg.versionName = '1.0'"
           )
 
-          s = s.replace(
-              "cfg.versionName = '1.0'",
-              "cfg.versionName = '1.0'"
-          )
-
-          s = s.replace(
-              "cfg.versionCode = 1",
-              "cfg.versionCode = 1"
-          )
-
           p.write_text(s)
 
-          print("Version Name: 1.0")
-          print("Version Code: 1")
+          if "cfg.versionName = '1.0'" not in s:
+              raise SystemExit("Gagal mengatur versi!")
+
+          print("zCloud Version: 1.0")
           PY
 
-      # 5. Setup Java
-      - name: Setup Java 17
+      # 5. Setup Java 21
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
           cache: gradle
 
-      # 6. Prepare Android SDK
+      # 6. Verify Java
+      - name: Verifikasi Java
+        run: |
+          java -version
+          javac -version
+
+      # 7. Prepare Android SDK
       - name: Persiapkan Android SDK
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-
-          if [ -z "$ANDROID_HOME" ]; then
-            echo "ERROR: Android SDK tidak tersedia!"
+          test -n "$ANDROID_HOME" || {
+            echo "ERROR: Android SDK tidak ditemukan!"
             exit 1
-          fi
+          }
 
           SDKMANAGER=$(find "$ANDROID_HOME" \
             -name sdkmanager -type f | head -n 1)
 
-          if [ -z "$SDKMANAGER" ]; then
+          test -n "$SDKMANAGER" || {
             echo "ERROR: sdkmanager tidak ditemukan!"
             exit 1
-          fi
+          }
 
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
-          echo "Android SDK siap."
-
-      # 7. Install SDK components
+      # 8. Install SDK
       - name: Install Android SDK components
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME" \
@@ -129,20 +116,15 @@ jobs:
             "build-tools;34.0.0" \
             "ndk;29.0.13846066"
 
-      # 8. Download BlackBox engine
+      # 9. Download BlackBox
       - name: Ambil engine BlackBox
         run: |
           git clone --depth 1 \
             https://github.com/ALEX5402/NewBlackbox.git upstream
 
-          if [ ! -f upstream/gradlew ]; then
-            echo "ERROR: Gradle wrapper tidak ditemukan!"
-            exit 1
-          fi
+          test -f upstream/gradlew
 
-          echo "BlackBox berhasil diunduh."
-
-      # 9. Apply branding
+      # 10. Apply branding
       - name: Terapkan branding zCloud
         run: |
           python3 scripts/brand.py \
@@ -150,9 +132,7 @@ jobs:
             branding \
             zCloud
 
-          echo "Branding zCloud selesai."
-
-      # 10. Build APK
+      # 11. Build APK
       - name: Build APK
         working-directory: upstream
         run: |
@@ -163,7 +143,7 @@ jobs:
             --no-daemon \
             --stacktrace
 
-      # 11. Collect APK
+      # 12. Collect APK
       - name: Kumpulkan APK
         run: |
           mkdir -p out
@@ -178,10 +158,9 @@ jobs:
             exit 1
           fi
 
-          echo "APK berhasil dibuat:"
           ls -lh out/
 
-      # 12. Upload APK
+      # 13. Upload APK
       - name: Upload zCloud v1.0
         uses: actions/upload-artifact@v4
         with:
@@ -190,12 +169,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # 13. Finish
+      # 14. Finish
       - name: Build selesai
         run: |
-          echo "================================"
-          echo "       zCloud v1.0"
-          echo "       BUILD SUCCESS"
-          echo "================================"
-
+          echo "zCloud v1.0 BUILD SUCCESS"
           ls -lh out/
